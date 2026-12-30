@@ -1,76 +1,148 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
-#include <charconv>
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
-#include <unordered_map>
-#include <cmath>
 
 using namespace geode::prelude;
 
 namespace {
-    struct Spike {
+    struct Object {
+        std::string raw;
+        int id = 0;
         double x = 0.0;
         double y = 0.0;
+        bool valid = false;
     };
 
-    bool parseNumber(std::string const& value, double& out) {
+    bool number(std::string const& s, double& out) {
         try {
             size_t used = 0;
-            out = std::stod(value, &used);
-            return used == value.size() && std::isfinite(out);
-        } catch (...) {
-            return false;
-        }
+            out = std::stod(s, &used);
+            return used == s.size() && std::isfinite(out);
+        } catch (...) { return false; }
     }
 
-    // GD level data is a semicolon-separated list of comma-separated key/value pairs.
-    // Object ID 8 is the standard full spike. A second spike is placed directly
-    // after each existing standard spike to create a measurable, deterministic
-    // gameplay increase while leaving every original object and decoration intact.
-    std::string makeHarderLayout(std::string const& source, size_t& added) {
-        added = 0;
-        std::string result;
-        result.reserve(source.size() + source.size() / 8);
+    Object parseObject(std::string raw) {
+        Object o;
+        o.raw = std::move(raw);
+        bool hasID = false, hasX = false, hasY = false;
+        size_t p = 0;
+        while (p < o.raw.size()) {
+            auto kEnd = o.raw.find(',', p);
+            if (kEnd == std::string::npos) break;
+            auto vEnd = o.raw.find(',', kEnd + 1);
+            if (vEnd == std::string::npos) break;
+            int key = 0;
+            try { key = std::stoi(o.raw.substr(p, kEnd - p)); }
+            catch (...) { break; }
+            auto value = o.raw.substr(kEnd + 1, vEnd - kEnd - 1);
+            if (key == 1) { try { o.id = std::stoi(value); hasID = true; } catch (...) {} }
+            if (key == 2) hasX = number(value, o.x);
+            if (key == 3) hasY = number(value, o.y);
+            p = vEnd + 1;
+        }
+        o.valid = hasID && hasX && hasY;
+        return o;
+    }
 
+    // Keep every original object byte-for-byte. Clone the complete spike object,
+    // changing only its X coordinate so rotation, scale and other properties survive.
+    std::string cloneAtX(Object const& source, double x) {
+        std::string out;
+        out.reserve(source.raw.size() + 16);
+        size_t p = 0;
+        while (p < source.raw.size()) {
+            auto kEnd = source.raw.find(',', p);
+            if (kEnd == std::string::npos) { out += source.raw.substr(p); break; }
+            auto vEnd = source.raw.find(',', kEnd + 1);
+            if (vEnd == std::string::npos) { out += source.raw.substr(p); break; }
+            int key = 0;
+            try { key = std::stoi(source.raw.substr(p, kEnd - p)); }
+            catch (...) { out += source.raw.substr(p); break; }
+            out += source.raw.substr(p, kEnd - p + 1);
+            if (key == 2) out += fmt::format("{:.3f}", x);
+            else out += source.raw.substr(kEnd + 1, vEnd - kEnd - 1);
+            out += ',';
+            p = vEnd + 1;
+        }
+        return out;
+    }
+
+    struct SpikeGroup {
+        double y = 0.0;
+        std::vector<size_t> indices;
+    };
+
+    std::string buffGameplay(std::string const& source, size_t& added) {
+        added = 0;
+        std::vector<Object> objects;
         size_t begin = 0;
         while (begin < source.size()) {
-            size_t end = source.find(';', begin);
+            auto end = source.find(';', begin);
             if (end == std::string::npos) end = source.size();
-            std::string object = source.substr(begin, end - begin);
-            result += object;
+            if (end > begin) objects.push_back(parseObject(source.substr(begin, end - begin)));
+            begin = end + 1;
+        }
 
-            if (!object.empty()) {
-                std::unordered_map<int, std::string> fields;
-                size_t p = 0;
-                while (p < object.size()) {
-                    size_t comma1 = object.find(',', p);
-                    if (comma1 == std::string::npos) break;
-                    size_t comma2 = object.find(',', comma1 + 1);
-                    if (comma2 == std::string::npos) break;
-                    int key = 0;
-                    try { key = std::stoi(object.substr(p, comma1 - p)); }
-                    catch (...) { break; }
-                    fields[key] = object.substr(comma1 + 1, comma2 - comma1 - 1);
-                    p = comma2 + 1;
-                }
+        std::vector<size_t> spikes;
+        for (size_t i = 0; i < objects.size(); ++i)
+            if (objects[i].valid && objects[i].id == 8) spikes.push_back(i);
 
-                auto idIt = fields.find(1);
-                auto xIt = fields.find(2);
-                auto yIt = fields.find(3);
-                double x = 0.0, y = 0.0;
-                if (idIt != fields.end() && idIt->second == "8" &&
-                    xIt != fields.end() && yIt != fields.end() &&
-                    parseNumber(xIt->second, x) && parseNumber(yIt->second, y)) {
-                    // Preserve the original spike and append a standard spike 30 units later.
-                    result += ";1,8,2," + fmt::format("{:.3f}", x + 30.0) +
-                              ",3," + fmt::format("{:.3f}", y) + ",";
-                    ++added;
+        std::sort(spikes.begin(), spikes.end(), [&](size_t a, size_t b) {
+            if (std::abs(objects[a].y - objects[b].y) > 1.0)
+                return objects[a].y < objects[b].y;
+            return objects[a].x < objects[b].x;
+        });
+
+        std::vector<bool> used(objects.size(), false);
+        std::vector<std::string> additions;
+        for (auto index : spikes) {
+            if (used[index]) continue;
+            std::vector<size_t> group{index};
+            used[index] = true;
+            bool grew = true;
+            while (grew) {
+                grew = false;
+                for (auto candidate : spikes) {
+                    if (used[candidate]) continue;
+                    for (auto member : group) {
+                        if (std::abs(objects[candidate].y - objects[member].y) <= 1.0 &&
+                            std::abs(objects[candidate].x - objects[member].x) <= 31.0) {
+                            group.push_back(candidate);
+                            used[candidate] = true;
+                            grew = true;
+                            break;
+                        }
+                    }
                 }
             }
 
-            if (end < source.size()) result += ';';
-            begin = end + 1;
+            std::sort(group.begin(), group.end(), [&](size_t a, size_t b) {
+                return objects[a].x < objects[b].x;
+            });
+            // Buff isolated/short spike groups into a triple-spike challenge.
+            // Existing groups of three or more are left alone to avoid runaway stacking.
+            if (group.size() == 1) {
+                additions.push_back(cloneAtX(objects[group[0]], objects[group[0]].x + 30.0));
+                additions.push_back(cloneAtX(objects[group[0]], objects[group[0]].x + 60.0));
+                added += 2;
+            } else if (group.size() == 2) {
+                additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 30.0));
+                ++added;
+            }
+        }
+
+        std::string result;
+        result.reserve(source.size() + additions.size() * 48);
+        for (auto const& object : objects) {
+            if (!result.empty()) result += ';';
+            result += object.raw;
+        }
+        for (auto const& extra : additions) {
+            if (!result.empty()) result += ';';
+            result += extra;
         }
         return result;
     }
@@ -79,14 +151,13 @@ namespace {
         if (!source || source->m_levelString.empty()) return nullptr;
         auto manager = GameLevelManager::sharedState();
         if (!manager) return nullptr;
-
         auto copy = manager->createNewLevel();
         if (!copy) return nullptr;
 
         copy->copyLevelInfo(source);
         copy->m_levelName = fmt::format("[Silent] {}", source->m_levelName);
-        copy->m_levelDesc = "Silent remix: original objects preserved; standard spikes doubled.";
-        copy->m_levelString = makeHarderLayout(source->m_levelString, added);
+        copy->m_levelDesc = "Silent buff: isolated spikes expanded to triple spikes; original objects preserved.";
+        copy->m_levelString = buffGameplay(source->m_levelString, added);
         copy->m_isEditable = true;
         copy->m_levelType = GJLevelType::Editor;
         return copy;
@@ -97,7 +168,6 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
         if (!m_playBtnMenu) return true;
-
         auto sprite = ButtonSprite::create("SILENT GENERATOR", "goldFont.fnt",
                                            "GJ_button_01.png", 0.65f);
         if (!sprite) return true;
@@ -118,6 +188,12 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
                 "Level data is unavailable. Download the level first.", "OK")->show();
             return;
         }
+        if (m_level->m_levelName.starts_with("[Silent] ")) {
+            FLAlertLayer::create("Silent Level Generator",
+                "This is already a Silent copy. Select the original level to create another remix.",
+                "OK")->show();
+            return;
+        }
 
         size_t added = 0;
         auto copy = createSilentCopy(m_level, added);
@@ -126,12 +202,6 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
                 "Could not create the remix. The original level was not changed.", "OK")->show();
             return;
         }
-        if (added == 0) {
-            FLAlertLayer::create("Silent Level Generator",
-                "No standard spikes (object ID 8) were found. No gameplay changes were made; "
-                "the separate copy is still available in the editor.", "OK")->show();
-        }
-
         auto scene = EditLevelLayer::scene(copy);
         if (!scene) {
             FLAlertLayer::create("Silent Level Generator",
