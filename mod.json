@@ -3,7 +3,7 @@
   "gd": { "win": "2.2091", "android": "2.2091" },
   "id": "gio-maker2247.silent-level-generator",
   "name": "Silent Level Generator",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "developer": "gio-maker2247",
   "description": "Create harder variants of existing Geometry Dash levels.",
   "repository": "https://github.com/gio-maker2247/Silent-level-generatof",
