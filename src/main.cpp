@@ -3,19 +3,24 @@
 
 using namespace geode::prelude;
 
-// The entry point belongs on the selected level's information screen,
-// before the player enters the editor. Do not add it to the main menu.
+// Visible entry point on the selected level's information screen.
 class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
 
-        // A separate menu keeps the button independent of RobTop's play/edit
-        // controls and avoids modifying the main menu.
         auto menu = CCMenu::create();
         if (!menu) return true;
 
+        auto sprite = ButtonSprite::create(
+            "SILENT GENERATOR",
+            "goldFont.fnt",
+            "GJ_button_01.png",
+            0.8f
+        );
+        if (!sprite) return true;
+
         auto button = CCMenuItemSpriteExtra::create(
-            ButtonSprite::create("SILENT GENERATOR", "goldFont.fnt", "GJ_button_01.png", 0.65f),
+            sprite,
             this,
             menu_selector(SilentLevelInfoLayer::onSilentGenerator)
         );
@@ -25,9 +30,13 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
         menu->addChild(button);
         menu->setID("silent-level-generator-menu");
 
+        // Place it in the upper-right safe visible area, away from the
+        // bottom navigation controls where the previous build could be hidden.
         auto winSize = CCDirector::sharedDirector()->getWinSize();
-        menu->setPosition({winSize.width / 2.f, 42.f});
-        this->addChild(menu, 100);
+        menu->setPosition({winSize.width - 112.f, winSize.height - 48.f});
+        this->addChild(menu, 9999);
+        menu->setVisible(true);
+        button->setVisible(true);
         return true;
     }
 
@@ -35,9 +44,8 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
         FLAlertLayer::create(
             "Silent Level Generator",
             "Selected level detected.\n\n"
-            "The generator interface is being built for this level screen. "
-            "Automatic gameplay conversion and decoration are not implemented yet; "
-            "this build does not claim to generate a finished Silent level.",
+            "This is the visible entry button build. The automatic Silent "
+            "gameplay and decoration engine is not implemented yet.",
             "OK"
         )->show();
     }
