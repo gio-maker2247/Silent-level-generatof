@@ -3,9 +3,9 @@
   "gd": { "win": "2.2091", "android": "2.2091" },
   "id": "gio-maker2247.silent-level-generator",
   "name": "Silent Level Generator",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "developer": "gio-maker2247",
-  "description": "Creates a separate editable copy of the selected Geometry Dash level from its level information screen.",
+  "description": "Creates a separate harder remix by adding standard spikes beside existing spikes while preserving original objects.",
   "repository": "https://github.com/gio-maker2247/Silent-level-generatof",
   "tags": ["offline", "enhancement"],
   "links": { "source": "https://github.com/gio-maker2247/Silent-level-generatof" }
