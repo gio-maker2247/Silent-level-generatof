@@ -3,12 +3,33 @@
 
 using namespace geode::prelude;
 
+namespace {
+    // Make a genuinely separate local level. createNewLevel registers a new
+    // editable level; copyLevelInfo copies the source metadata and level data.
+    GJGameLevel* makeSilentCopy(GJGameLevel* source) {
+        if (!source || source->m_levelString.empty()) return nullptr;
+
+        auto manager = GameLevelManager::sharedState();
+        if (!manager) return nullptr;
+
+        auto copy = manager->createNewLevel();
+        if (!copy) return nullptr;
+
+        copy->copyLevelInfo(source);
+        copy->m_levelName = fmt::format("[Silent] {}", source->m_levelName);
+        copy->m_levelString = source->m_levelString;
+        copy->m_levelDesc = "Separate working copy generated from the selected source level.";
+        copy->m_isEditable = true;
+        copy->m_levelType = GJLevelType::Editor;
+
+        return copy;
+    }
+}
+
 class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
 
-        // Attach to Geometry Dash's existing play-button menu. This keeps the
-        // entry point inside the level information screen's known visible UI.
         if (m_playBtnMenu) {
             auto sprite = ButtonSprite::create(
                 "SILENT GENERATOR",
@@ -19,51 +40,51 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
 
             if (sprite) {
                 auto button = CCMenuItemSpriteExtra::create(
-                    sprite,
-                    this,
+                    sprite, this,
                     menu_selector(SilentLevelInfoLayer::onSilentGenerator)
                 );
-
                 if (button) {
                     button->setID("silent-level-generator-button");
-                    // The play button remains untouched; place this directly
-                    // beneath it in the same menu coordinate space.
                     button->setPosition({0.f, -62.f});
                     m_playBtnMenu->addChild(button);
                     m_playBtnMenu->updateLayout();
                 }
             }
         }
-
         return true;
     }
 
     void onSilentGenerator(CCObject*) {
-        if (!m_level) {
+        if (!m_level || m_level->m_levelString.empty()) {
             FLAlertLayer::create(
                 "Silent Level Generator",
-                "No selected level was found.",
+                "This level has no locally available level data. Download it first, then try again.",
                 "OK"
             )->show();
             return;
         }
 
-        auto name = m_level->m_levelName;
-        auto creator = m_level->m_creatorName;
-        auto levelID = m_level->m_levelID.value();
+        auto copy = makeSilentCopy(m_level);
+        if (!copy) {
+            FLAlertLayer::create(
+                "Silent Level Generator",
+                "Geometry Dash could not create a separate local copy.",
+                "OK"
+            )->show();
+            return;
+        }
 
-        auto details = fmt::format(
-            "Source level: <cy>{}</c>\nCreator: <cy>{}</c>\nLevel ID: <cy>{}</c>\n\n"
-            "The selected source is detected correctly. The conversion engine "
-            "(gameplay remix, decoration refinement and playability verification) "
-            "is not implemented yet, so this build will not create or alter a level.",
-            name, creator, levelID
-        );
+        auto scene = EditLevelLayer::scene(copy);
+        if (!scene) {
+            FLAlertLayer::create(
+                "Silent Level Generator",
+                "The copy was created, but Geometry Dash could not open it in the editor.",
+                "OK"
+            )->show();
+            return;
+        }
 
-        FLAlertLayer::create(
-            "Silent Level Generator",
-            details,
-            "OK"
-        )->show();
+        auto transition = CCTransitionFade::create(0.35f, scene);
+        CCDirector::sharedDirector()->replaceScene(transition);
     }
 };
