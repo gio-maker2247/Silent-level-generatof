@@ -3,49 +3,66 @@
 
 using namespace geode::prelude;
 
-// Visible entry point on the selected level's information screen.
 class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
 
-        auto menu = CCMenu::create();
-        if (!menu) return true;
+        // Attach to Geometry Dash's existing play-button menu. This keeps the
+        // entry point inside the level information screen's known visible UI.
+        if (m_playBtnMenu) {
+            auto sprite = ButtonSprite::create(
+                "SILENT GENERATOR",
+                "goldFont.fnt",
+                "GJ_button_01.png",
+                0.65f
+            );
 
-        auto sprite = ButtonSprite::create(
-            "SILENT GENERATOR",
-            "goldFont.fnt",
-            "GJ_button_01.png",
-            0.8f
-        );
-        if (!sprite) return true;
+            if (sprite) {
+                auto button = CCMenuItemSpriteExtra::create(
+                    sprite,
+                    this,
+                    menu_selector(SilentLevelInfoLayer::onSilentGenerator)
+                );
 
-        auto button = CCMenuItemSpriteExtra::create(
-            sprite,
-            this,
-            menu_selector(SilentLevelInfoLayer::onSilentGenerator)
-        );
-        if (!button) return true;
+                if (button) {
+                    button->setID("silent-level-generator-button");
+                    // The play button remains untouched; place this directly
+                    // beneath it in the same menu coordinate space.
+                    button->setPosition({0.f, -62.f});
+                    m_playBtnMenu->addChild(button);
+                    m_playBtnMenu->updateLayout();
+                }
+            }
+        }
 
-        button->setID("silent-level-generator-button");
-        menu->addChild(button);
-        menu->setID("silent-level-generator-menu");
-
-        // Place it in the upper-right safe visible area, away from the
-        // bottom navigation controls where the previous build could be hidden.
-        auto winSize = CCDirector::sharedDirector()->getWinSize();
-        menu->setPosition({winSize.width - 112.f, winSize.height - 48.f});
-        this->addChild(menu, 9999);
-        menu->setVisible(true);
-        button->setVisible(true);
         return true;
     }
 
     void onSilentGenerator(CCObject*) {
+        if (!m_level) {
+            FLAlertLayer::create(
+                "Silent Level Generator",
+                "No selected level was found.",
+                "OK"
+            )->show();
+            return;
+        }
+
+        auto name = m_level->m_levelName;
+        auto creator = m_level->m_creatorName;
+        auto levelID = m_level->m_levelID.value();
+
+        auto details = fmt::format(
+            "Source level: <cy>{}</c>\nCreator: <cy>{}</c>\nLevel ID: <cy>{}</c>\n\n"
+            "The selected source is detected correctly. The conversion engine "
+            "(gameplay remix, decoration refinement and playability verification) "
+            "is not implemented yet, so this build will not create or alter a level.",
+            name, creator, levelID
+        );
+
         FLAlertLayer::create(
             "Silent Level Generator",
-            "Selected level detected.\n\n"
-            "This is the visible entry button build. The automatic Silent "
-            "gameplay and decoration engine is not implemented yet.",
+            details,
             "OK"
         )->show();
     }
