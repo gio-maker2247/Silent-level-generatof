@@ -2,6 +2,7 @@
 #include <Geode/modify/LevelInfoLayer.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <string>
 #include <vector>
 
@@ -289,16 +290,16 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
         }
 
         auto report = fmt::format(
-            "I recognized the level: {}.\\n\\n"
-            "Analysis complete.\\n"
-            "Original spikes: {}\\n"
-            "Original saws: {}\\n"
-            "Planned extra spikes: {}\\n"
-            "Hazards to enlarge slightly: {}\\n\\n"
-            "{}\\n\\n"
-            "Rate estimate: depends on the final gameplay and a human playtest.\\n"
+            "I recognized the level: {}.\n\n"
+            "Analysis complete.\n"
+            "Original spikes: {}\n"
+            "Original saws: {}\n"
+            "Planned extra spikes: {}\n"
+            "Hazards to enlarge slightly: {}\n\n"
+            "{}\n\n"
+            "Rate estimate: depends on the final gameplay and a human playtest.\n"
             "Verification: a player such as Zoink would need to verify it manually; "
-            "this mod does not claim an official verification.\\n\\n"
+            "this mod does not claim an official verification.\n\n"
             "Create a separate copy to test? Your original level will stay untouched.",
             analysis.levelName, analysis.spikes, analysis.saws,
             analysis.additions, analysis.enlarged, analysis.profile
