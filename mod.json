@@ -6,9 +6,9 @@
     },
     "id": "gio-maker2247.silent-level-generator",
     "name": "Silent Level Generator",
-    "version": "0.6.3",
+    "version": "0.6.4",
     "developer": "gio-maker2247",
-    "description": "Analyzes levels, creates an uncapped Silent remix with clear-space checks, and saves it as a separate copy.",
+    "description": "Creates an extreme Eliópolis-inspired human-limit buff with dense, space-checked spike chains and stronger hazards in a separate copy.",
     "repository": "https://github.com/gio-maker2247/Silent-level-generatof",
     "tags": [
         "offline",
