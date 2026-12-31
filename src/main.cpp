@@ -100,9 +100,17 @@ namespace {
         return out;
     }
 
-    // Make the remix visibly harder: enlarge every original spike and saw,
-    // add a second spike immediately after each original spike, and add
-    // extra follow-up hazards to alternating spikes. Original objects remain.
+    struct Analysis {
+        size_t spikes = 0;
+        size_t saws = 0;
+        size_t additions = 0;
+        size_t enlarged = 0;
+        std::string levelName;
+        std::string profile;
+    };
+
+    // Analyze the complete object list before changing anything. New spikes
+    // are only placed in clear gaps, never blindly beside every existing spike.
     std::string buffGameplay(std::string const& source, size_t& added, size_t& scaled) {
         added = 0;
         scaled = 0;
@@ -115,26 +123,39 @@ namespace {
             begin = end + 1;
         }
 
-        std::vector<std::string> additions;
-        size_t spikeIndex = 0;
-        for (auto const& object : objects) {
-            if (!object.valid) continue;
+        size_t spikeCount = 0;
+        for (auto const& o : objects) {
+            if (!o.valid) continue;
+            if (o.id == 8) ++spikeCount;
+        }
 
-            if (object.id == 8) {
-                // A clearly visible increase: every spike becomes larger and
-                // gets a new neighbouring spike, with an extra one every
-                // second spike to create denser Silent-style sequences.
-                additions.push_back(cloneAtX(object, object.x + 30.0));
-                ++added;
-                if ((spikeIndex % 2) == 1) {
-                    additions.push_back(cloneAtX(object, object.x + 60.0));
+        // Limit extra spikes on dense levels (e.g. Bloodbath). At most one
+        // new obstacle per eight original spikes, and only if its location is
+        // clear of every existing object around the same height.
+        size_t additionLimit = std::max<size_t>(1, spikeCount / 8);
+        std::vector<std::string> additions;
+        size_t considered = 0;
+        for (auto const& o : objects) {
+            if (!o.valid) continue;
+            if (o.id == 8) {
+                ++considered;
+                if (added >= additionLimit) continue;
+                double candidateX = o.x + 30.0;
+                bool clear = true;
+                for (auto const& other : objects) {
+                    if (!other.valid || &other == &o) continue;
+                    if (std::abs(other.x - candidateX) < 27.0 &&
+                        std::abs(other.y - o.y) < 42.0) {
+                        clear = false;
+                        break;
+                    }
+                }
+                // Do not create a spike immediately before a nearby spike;
+                // keep spacing readable and avoid stacking hazards.
+                if (clear) {
+                    additions.push_back(cloneAtX(o, candidateX));
                     ++added;
                 }
-                ++spikeIndex;
-            } else if (object.id == 88 || object.id == 89) {
-                // Larger saws plus a second saw make the transformation clear.
-                additions.push_back(cloneAtX(object, object.x + 72.0));
-                ++added;
             }
         }
 
@@ -143,10 +164,10 @@ namespace {
         for (auto const& object : objects) {
             if (!result.empty()) result += ';';
             if (object.valid && object.id == 8) {
-                result += scaleObject(object, 1.35);
+                result += scaleObject(object, 1.12);
                 ++scaled;
             } else if (object.valid && (object.id == 88 || object.id == 89)) {
-                result += scaleObject(object, 1.30);
+                result += scaleObject(object, 1.08);
                 ++scaled;
             } else {
                 result += object.raw;
@@ -157,6 +178,44 @@ namespace {
             result += extra;
         }
         return result;
+    }
+
+    Analysis analyzeLevel(GJGameLevel* level) {
+        Analysis a;
+        if (!level) return a;
+        a.levelName = level->m_levelName;
+        auto decoded = ZipUtils::decompressString(level->m_levelString, false, 11);
+        size_t added = 0, scaled = 0;
+        if (!decoded.empty()) {
+            std::vector<Object> objects;
+            size_t begin = 0;
+            while (begin < decoded.size()) {
+                auto end = decoded.find(';', begin);
+                if (end == std::string::npos) end = decoded.size();
+                if (end > begin) {
+                    auto o = parseObject(decoded.substr(begin, end - begin));
+                    if (o.valid) {
+                        if (o.id == 8) ++a.spikes;
+                        if (o.id == 88 || o.id == 89) ++a.saws;
+                    }
+                }
+                begin = end + 1;
+            }
+            auto planned = buffGameplay(decoded, added, scaled);
+            a.additions = added;
+            a.enlarged = scaled;
+        }
+        auto lower = a.levelName;
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (lower.find("bloodbath") != std::string::npos) {
+            a.profile = "Dense Demon profile: conservative additions to avoid overcrowding.";
+        } else if (a.spikes + a.saws > 700) {
+            a.profile = "Very dense level profile: only clear gaps will receive new hazards.";
+        } else {
+            a.profile = "Balanced profile: new hazards are placed only in verified open gaps.";
+        }
+        return a;
     }
 
     GJGameLevel* createSilentCopy(GJGameLevel* source, size_t& added, size_t& scaled) {
@@ -221,20 +280,48 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
             return;
         }
 
+        auto analysis = analyzeLevel(m_level);
+        if (analysis.spikes == 0 && analysis.saws == 0) {
+            FLAlertLayer::create("Silent Level Generator",
+                "No supported spike or saw hazards were found. The original level was not changed.",
+                "OK")->show();
+            return;
+        }
+
+        auto report = fmt::format(
+            "I recognized the level: {}.\\n\\n"
+            "Analysis complete.\\n"
+            "Original spikes: {}\\n"
+            "Original saws: {}\\n"
+            "Planned extra spikes: {}\\n"
+            "Hazards to enlarge slightly: {}\\n\\n"
+            "{}\\n\\n"
+            "Rate estimate: depends on the final gameplay and a human playtest.\\n"
+            "Verification: a player such as Zoink would need to verify it manually; "
+            "this mod does not claim an official verification.\\n\\n"
+            "Create a separate copy to test? Your original level will stay untouched.",
+            analysis.levelName, analysis.spikes, analysis.saws,
+            analysis.additions, analysis.enlarged, analysis.profile
+        );
+        FLAlertLayer::create(this, "SILENT ANALYSIS", report, "Cancel", "Copy Level")->show();
+    }
+
+    void FLAlert_Clicked(FLAlertLayer*, bool btn2) {
+        if (!btn2 || !m_level || m_level->m_levelString.empty()) return;
         size_t added = 0, scaled = 0;
         auto copy = createSilentCopy(m_level, added, scaled);
         if (!copy) {
             FLAlertLayer::create("Silent Level Generator",
-                "The level data could not be decoded or contains no supported spike/saw hazards. "
-                "No empty copy was created and the original was not changed.", "OK")->show();
+                "The remix could not be created. The original level was not changed.",
+                "OK")->show();
             return;
         }
         log::info("Silent remix created: {} new spikes, {} enlarged hazards", added, scaled);
         auto scene = EditLevelLayer::scene(copy);
         if (!scene) {
             FLAlertLayer::create("Silent Level Generator",
-                fmt::format("Created [Silent] copy: {} added spikes, {} hazards enlarged. "
-                            "Could not open the editor; find the copy in your saved levels.", added, scaled), "OK")->show();
+                fmt::format("The [Silent] copy was saved with {} extra spikes and {} enlarged hazards. "
+                            "Open it from your saved levels.", added, scaled), "OK")->show();
             return;
         }
         CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(0.35f, scene));
