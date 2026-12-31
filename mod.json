@@ -1,20 +1,20 @@
 {
-  "geode": "6.2.0",
-  "gd": {
-    "win": "2.2091",
-    "android": "2.2091"
-  },
-  "id": "gio-maker2247.silent-level-generator",
-  "name": "Silent Level Generator",
-  "version": "0.6.2",
-  "developer": "gio-maker2247",
-  "description": "Analyzes the level before creating a separate, carefully spaced Silent remix. Shows hazard counts, a conservative difficulty profile, and a manual verification/rating note.",
-  "repository": "https://github.com/gio-maker2247/Silent-level-generatof",
-  "tags": [
-    "offline",
-    "enhancement"
-  ],
-  "links": {
-    "source": "https://github.com/gio-maker2247/Silent-level-generatof"
-  }
+    "geode": "6.2.0",
+    "gd": {
+        "win": "2.2091",
+        "android": "2.2091"
+    },
+    "id": "gio-maker2247.silent-level-generator",
+    "name": "Silent Level Generator",
+    "version": "0.6.3",
+    "developer": "gio-maker2247",
+    "description": "Analyzes levels, creates an uncapped Silent remix with clear-space checks, and saves it as a separate copy.",
+    "repository": "https://github.com/gio-maker2247/Silent-level-generatof",
+    "tags": [
+        "offline",
+        "enhancement"
+    ],
+    "links": {
+        "source": "https://github.com/gio-maker2247/Silent-level-generatof"
+    }
 }
