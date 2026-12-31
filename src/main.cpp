@@ -70,12 +70,42 @@ namespace {
         return out;
     }
 
+
+    std::string scaleObject(Object const& source, double factor) {
+        std::string out;
+        out.reserve(source.raw.size() + 16);
+        bool changed = false;
+        size_t p = 0;
+        while (p < source.raw.size()) {
+            auto kEnd = source.raw.find(',', p);
+            if (kEnd == std::string::npos) { out += source.raw.substr(p); break; }
+            auto vEnd = source.raw.find(',', kEnd + 1);
+            if (vEnd == std::string::npos) { out += source.raw.substr(p); break; }
+            int key = 0;
+            try { key = std::stoi(source.raw.substr(p, kEnd - p)); }
+            catch (...) { out += source.raw.substr(p); break; }
+            out += source.raw.substr(p, kEnd - p + 1);
+            auto value = source.raw.substr(kEnd + 1, vEnd - kEnd - 1);
+            if (key == 32) {
+                double oldScale = 1.0;
+                if (number(value, oldScale)) {
+                    out += fmt::format("{:.3f}", std::clamp(oldScale * factor, 0.1, 3.0));
+                    changed = true;
+                } else out += value;
+            } else out += value;
+            out += ',';
+            p = vEnd + 1;
+        }
+        if (!changed) out += "32," + fmt::format("{:.3f}", factor) + ",";
+        return out;
+    }
+
     struct SpikeGroup {
         double y = 0.0;
         std::vector<size_t> indices;
     };
 
-    std::string buffGameplay(std::string const& source, size_t& added) {
+    std::string buffGameplay(std::string const& source, size_t& added, size_t& scaled) {
         added = 0;
         std::vector<Object> objects;
         size_t begin = 0;
@@ -98,6 +128,7 @@ namespace {
 
         std::vector<bool> used(objects.size(), false);
         std::vector<std::string> additions;
+        scaled = 0;
         for (auto index : spikes) {
             if (used[index]) continue;
             std::vector<size_t> group{index};
@@ -122,13 +153,16 @@ namespace {
             std::sort(group.begin(), group.end(), [&](size_t a, size_t b) {
                 return objects[a].x < objects[b].x;
             });
-            // Buff isolated/short spike groups into a triple-spike challenge.
-            // Existing groups of three or more are left alone to avoid runaway stacking.
+            // Raise the challenge progressively: singles become triples, doubles become triples,
+            // and existing triples become quadruples. Larger existing clusters are preserved.
             if (group.size() == 1) {
                 additions.push_back(cloneAtX(objects[group[0]], objects[group[0]].x + 30.0));
                 additions.push_back(cloneAtX(objects[group[0]], objects[group[0]].x + 60.0));
                 added += 2;
             } else if (group.size() == 2) {
+                additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 30.0));
+                ++added;
+            } else if (group.size() == 3) {
                 additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 30.0));
                 ++added;
             }
@@ -138,7 +172,10 @@ namespace {
         result.reserve(source.size() + additions.size() * 48);
         for (auto const& object : objects) {
             if (!result.empty()) result += ';';
-            result += object.raw;
+            if (object.valid && (object.id == 8 || object.id == 88 || object.id == 89)) {
+                result += scaleObject(object, object.id == 8 ? 1.12 : 1.10);
+                ++scaled;
+            } else result += object.raw;
         }
         for (auto const& extra : additions) {
             if (!result.empty()) result += ';';
@@ -147,7 +184,7 @@ namespace {
         return result;
     }
 
-    GJGameLevel* createSilentCopy(GJGameLevel* source, size_t& added) {
+    GJGameLevel* createSilentCopy(GJGameLevel* source, size_t& added, size_t& scaled) {
         if (!source || source->m_levelString.empty()) return nullptr;
         auto manager = GameLevelManager::sharedState();
         if (!manager) return nullptr;
@@ -156,8 +193,8 @@ namespace {
 
         copy->copyLevelInfo(source);
         copy->m_levelName = fmt::format("[Silent] {}", source->m_levelName);
-        copy->m_levelDesc = "Silent buff: isolated spikes expanded to triple spikes; original objects preserved.";
-        copy->m_levelString = buffGameplay(source->m_levelString, added);
+        copy->m_levelDesc = "Silent buff: spike clusters expanded and spike/saw hazards enlarged. Original level preserved.";
+        copy->m_levelString = buffGameplay(source->m_levelString, added, scaled);
         copy->m_isEditable = true;
         copy->m_levelType = GJLevelType::Editor;
         return copy;
@@ -195,8 +232,8 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
             return;
         }
 
-        size_t added = 0;
-        auto copy = createSilentCopy(m_level, added);
+        size_t added = 0, scaled = 0;
+        auto copy = createSilentCopy(m_level, added, scaled);
         if (!copy) {
             FLAlertLayer::create("Silent Level Generator",
                 "Could not create the remix. The original level was not changed.", "OK")->show();
@@ -205,8 +242,8 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
         auto scene = EditLevelLayer::scene(copy);
         if (!scene) {
             FLAlertLayer::create("Silent Level Generator",
-                fmt::format("Created [Silent] copy with {} added spikes, but could not open the editor. "
-                            "Find the copy in your saved levels.", added), "OK")->show();
+                fmt::format("Created [Silent] copy: {} added spikes, {} hazards enlarged. "
+                            "Could not open the editor; find the copy in your saved levels.", added, scaled), "OK")->show();
             return;
         }
         CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(0.35f, scene));
