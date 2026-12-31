@@ -100,13 +100,12 @@ namespace {
         return out;
     }
 
-    struct SpikeGroup {
-        double y = 0.0;
-        std::vector<size_t> indices;
-    };
-
+    // Make the remix visibly harder: enlarge every original spike and saw,
+    // add a second spike immediately after each original spike, and add
+    // extra follow-up hazards to alternating spikes. Original objects remain.
     std::string buffGameplay(std::string const& source, size_t& added, size_t& scaled) {
         added = 0;
+        scaled = 0;
         std::vector<Object> objects;
         size_t begin = 0;
         while (begin < source.size()) {
@@ -116,85 +115,42 @@ namespace {
             begin = end + 1;
         }
 
-        std::vector<size_t> spikes;
-        std::vector<size_t> saws;
-        for (size_t i = 0; i < objects.size(); ++i) {
-            if (!objects[i].valid) continue;
-            if (objects[i].id == 8) spikes.push_back(i);
-            if (objects[i].id == 88 || objects[i].id == 89) saws.push_back(i);
-        }
-
-        std::sort(spikes.begin(), spikes.end(), [&](size_t a, size_t b) {
-            if (std::abs(objects[a].y - objects[b].y) > 1.0)
-                return objects[a].y < objects[b].y;
-            return objects[a].x < objects[b].x;
-        });
-
-        std::vector<bool> used(objects.size(), false);
         std::vector<std::string> additions;
-        scaled = 0;
-        for (auto index : spikes) {
-            if (used[index]) continue;
-            std::vector<size_t> group{index};
-            used[index] = true;
-            bool grew = true;
-            while (grew) {
-                grew = false;
-                for (auto candidate : spikes) {
-                    if (used[candidate]) continue;
-                    for (auto member : group) {
-                        if (std::abs(objects[candidate].y - objects[member].y) <= 1.0 &&
-                            std::abs(objects[candidate].x - objects[member].x) <= 31.0) {
-                            group.push_back(candidate);
-                            used[candidate] = true;
-                            grew = true;
-                            break;
-                        }
-                    }
+        size_t spikeIndex = 0;
+        for (auto const& object : objects) {
+            if (!object.valid) continue;
+
+            if (object.id == 8) {
+                // A clearly visible increase: every spike becomes larger and
+                // gets a new neighbouring spike, with an extra one every
+                // second spike to create denser Silent-style sequences.
+                additions.push_back(cloneAtX(object, object.x + 30.0));
+                ++added;
+                if ((spikeIndex % 2) == 1) {
+                    additions.push_back(cloneAtX(object, object.x + 60.0));
+                    ++added;
                 }
+                ++spikeIndex;
+            } else if (object.id == 88 || object.id == 89) {
+                // Larger saws plus a second saw make the transformation clear.
+                additions.push_back(cloneAtX(object, object.x + 72.0));
+                ++added;
             }
-
-            std::sort(group.begin(), group.end(), [&](size_t a, size_t b) {
-                return objects[a].x < objects[b].x;
-            });
-            // Aggressive remix: extend every short spike run to at least four spikes.
-            // Longer runs receive two additional spikes, creating a visibly denser challenge.
-            if (group.size() == 1) {
-                additions.push_back(cloneAtX(objects[group[0]], objects[group[0]].x + 30.0));
-                additions.push_back(cloneAtX(objects[group[0]], objects[group[0]].x + 60.0));
-                additions.push_back(cloneAtX(objects[group[0]], objects[group[0]].x + 90.0));
-                added += 3;
-            } else if (group.size() == 2) {
-                additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 30.0));
-                additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 60.0));
-                added += 2;
-            } else if (group.size() == 3) {
-                additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 30.0));
-                additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 60.0));
-                added += 2;
-            } else {
-                additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 30.0));
-                additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 60.0));
-                added += 2;
-            }
-        }
-
-        // Add a second saw after each existing saw, preserving its rotation and properties.
-        // Keep a generous horizontal offset so it is a separate obstacle rather than a duplicate.
-        size_t sawsAdded = 0;
-        for (auto index : saws) {
-            additions.push_back(cloneAtX(objects[index], objects[index].x + 96.0));
-            ++sawsAdded;
         }
 
         std::string result;
-        result.reserve(source.size() + additions.size() * 48);
+        result.reserve(source.size() + additions.size() * 64);
         for (auto const& object : objects) {
             if (!result.empty()) result += ';';
-            if (object.valid && (object.id == 8 || object.id == 88 || object.id == 89)) {
-                result += scaleObject(object, object.id == 8 ? 1.18 : 1.15);
+            if (object.valid && object.id == 8) {
+                result += scaleObject(object, 1.35);
                 ++scaled;
-            } else result += object.raw;
+            } else if (object.valid && (object.id == 88 || object.id == 89)) {
+                result += scaleObject(object, 1.30);
+                ++scaled;
+            } else {
+                result += object.raw;
+            }
         }
         for (auto const& extra : additions) {
             if (!result.empty()) result += ';';
