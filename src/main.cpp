@@ -117,8 +117,12 @@ namespace {
         }
 
         std::vector<size_t> spikes;
-        for (size_t i = 0; i < objects.size(); ++i)
-            if (objects[i].valid && objects[i].id == 8) spikes.push_back(i);
+        std::vector<size_t> saws;
+        for (size_t i = 0; i < objects.size(); ++i) {
+            if (!objects[i].valid) continue;
+            if (objects[i].id == 8) spikes.push_back(i);
+            if (objects[i].id == 88 || objects[i].id == 89) saws.push_back(i);
+        }
 
         std::sort(spikes.begin(), spikes.end(), [&](size_t a, size_t b) {
             if (std::abs(objects[a].y - objects[b].y) > 1.0)
@@ -153,19 +157,34 @@ namespace {
             std::sort(group.begin(), group.end(), [&](size_t a, size_t b) {
                 return objects[a].x < objects[b].x;
             });
-            // Raise the challenge progressively: singles become triples, doubles become triples,
-            // and existing triples become quadruples. Larger existing clusters are preserved.
+            // Aggressive remix: extend every short spike run to at least four spikes.
+            // Longer runs receive two additional spikes, creating a visibly denser challenge.
             if (group.size() == 1) {
                 additions.push_back(cloneAtX(objects[group[0]], objects[group[0]].x + 30.0));
                 additions.push_back(cloneAtX(objects[group[0]], objects[group[0]].x + 60.0));
-                added += 2;
+                additions.push_back(cloneAtX(objects[group[0]], objects[group[0]].x + 90.0));
+                added += 3;
             } else if (group.size() == 2) {
                 additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 30.0));
-                ++added;
+                additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 60.0));
+                added += 2;
             } else if (group.size() == 3) {
                 additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 30.0));
-                ++added;
+                additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 60.0));
+                added += 2;
+            } else {
+                additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 30.0));
+                additions.push_back(cloneAtX(objects[group.back()], objects[group.back()].x + 60.0));
+                added += 2;
             }
+        }
+
+        // Add a second saw after each existing saw, preserving its rotation and properties.
+        // Keep a generous horizontal offset so it is a separate obstacle rather than a duplicate.
+        size_t sawsAdded = 0;
+        for (auto index : saws) {
+            additions.push_back(cloneAtX(objects[index], objects[index].x + 96.0));
+            ++sawsAdded;
         }
 
         std::string result;
@@ -173,7 +192,7 @@ namespace {
         for (auto const& object : objects) {
             if (!result.empty()) result += ';';
             if (object.valid && (object.id == 8 || object.id == 88 || object.id == 89)) {
-                result += scaleObject(object, object.id == 8 ? 1.12 : 1.10);
+                result += scaleObject(object, object.id == 8 ? 1.18 : 1.15);
                 ++scaled;
             } else result += object.raw;
         }
@@ -193,7 +212,7 @@ namespace {
 
         copy->copyLevelInfo(source);
         copy->m_levelName = fmt::format("[Silent] {}", source->m_levelName);
-        copy->m_levelDesc = "Silent buff: spike clusters expanded and spike/saw hazards enlarged. Original level preserved.";
+        copy->m_levelDesc = "Silent remix: dense spike runs, extra saw obstacles and enlarged hazards. Original preserved.";
         copy->m_levelString = buffGameplay(source->m_levelString, added, scaled);
         copy->m_isEditable = true;
         copy->m_levelType = GJLevelType::Editor;
