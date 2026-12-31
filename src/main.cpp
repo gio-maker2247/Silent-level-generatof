@@ -212,8 +212,22 @@ namespace {
 
         copy->copyLevelInfo(source);
         copy->m_levelName = fmt::format("[Silent] {}", source->m_levelName);
-        copy->m_levelDesc = "Silent remix: dense spike runs, extra saw obstacles and enlarged hazards. Original preserved.";
-        copy->m_levelString = buffGameplay(source->m_levelString, added, scaled);
+        // GJGameLevel stores editor data compressed. Decode it before parsing;
+        // editing the compressed Base64 string directly silently changes nothing.
+        auto decoded = ZipUtils::decompressString(source->m_levelString, false, 11);
+        if (decoded.empty()) return nullptr;
+
+        auto modified = buffGameplay(decoded, added, scaled);
+        if (added == 0 && scaled == 0) return nullptr;
+
+        auto encoded = ZipUtils::compressString(modified, false, 11);
+        if (encoded.empty()) return nullptr;
+
+        copy->m_levelDesc = fmt::format(
+            "Silent remix: {} new spike obstacles and {} enlarged hazards. Original preserved.",
+            added, scaled
+        );
+        copy->m_levelString = encoded;
         copy->m_isEditable = true;
         copy->m_levelType = GJLevelType::Editor;
         return copy;
@@ -255,9 +269,11 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
         auto copy = createSilentCopy(m_level, added, scaled);
         if (!copy) {
             FLAlertLayer::create("Silent Level Generator",
-                "Could not create the remix. The original level was not changed.", "OK")->show();
+                "The level data could not be decoded or contains no supported spike/saw hazards. "
+                "No empty copy was created and the original was not changed.", "OK")->show();
             return;
         }
+        log::info("Silent remix created: {} new spikes, {} enlarged hazards", added, scaled);
         auto scene = EditLevelLayer::scene(copy);
         if (!scene) {
             FLAlertLayer::create("Silent Level Generator",
