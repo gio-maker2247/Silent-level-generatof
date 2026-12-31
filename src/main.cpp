@@ -313,7 +313,7 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
         log::info("Silent remix created: {} new spikes, {} enlarged hazards", added, scaled);
         FLAlertLayer::create(
             "GOOD LUCK!",
-            fmt::format("Your copy \\"[Silent] {}\\" has been saved.\\n"
+            fmt::format("Your copy [Silent] {} has been saved.\\n"
                         "{} extra spikes and {} enlarged hazards.\\n"
                         "The original level is untouched. Go test your limits!",
                         m_level->m_levelName, added, scaled),
