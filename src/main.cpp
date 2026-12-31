@@ -130,17 +130,12 @@ namespace {
             if (o.id == 8) ++spikeCount;
         }
 
-        // Limit extra spikes on dense levels (e.g. Bloodbath). At most one
-        // new obstacle per eight original spikes, and only if its location is
-        // clear of every existing object around the same height.
-        size_t additionLimit = std::max<size_t>(1, spikeCount / 8);
+        // No difficulty ceiling: process every original spike, but add a
+        // further spike only when the exact candidate position is clear.
         std::vector<std::string> additions;
-        size_t considered = 0;
         for (auto const& o : objects) {
             if (!o.valid) continue;
             if (o.id == 8) {
-                ++considered;
-                if (added >= additionLimit) continue;
                 double candidateX = o.x + 30.0;
                 bool clear = true;
                 for (auto const& other : objects) {
@@ -255,14 +250,14 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
         if (!m_playBtnMenu) return true;
         auto sprite = ButtonSprite::create("SILENT GENERATOR", "goldFont.fnt",
-                                           "GJ_button_01.png", 0.65f);
+                                           "GJ_button_01.png", 0.55f);
         if (!sprite) return true;
         auto button = CCMenuItemSpriteExtra::create(
             sprite, this, menu_selector(SilentLevelInfoLayer::onSilentGenerator)
         );
         if (!button) return true;
         button->setID("silent-level-generator-button");
-        button->setPosition({0.f, -62.f});
+        button->setPosition({0.f, -58.f});
         m_playBtnMenu->addChild(button);
         m_playBtnMenu->updateLayout();
         return true;
@@ -290,21 +285,19 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
         }
 
         auto report = fmt::format(
-            "I recognized the level: {}.\n\n"
-            "Analysis complete.\n"
-            "Original spikes: {}\n"
-            "Original saws: {}\n"
-            "Planned extra spikes: {}\n"
-            "Hazards to enlarge slightly: {}\n\n"
-            "{}\n\n"
-            "Rate estimate: depends on the final gameplay and a human playtest.\n"
-            "Verification: a player such as Zoink would need to verify it manually; "
-            "this mod does not claim an official verification.\n\n"
-            "Create a separate copy to test? Your original level will stay untouched.",
+            "LEVEL: {}\\n\\n"
+            "Analysis complete\\n"
+            "Spikes: {}  |  Saws: {}\\n"
+            "Extra spikes planned: {}\\n"
+            "Hazards enlarged: {}\\n\\n"
+            "{}\\n\\n"
+            "No difficulty cap. Clear-space checks prevent blind stacking.\\n"
+            "Zoink-style verification and any rate require a human player.\\n\\n"
+            "Copy this level? The original will stay untouched.",
             analysis.levelName, analysis.spikes, analysis.saws,
             analysis.additions, analysis.enlarged, analysis.profile
         );
-        FLAlertLayer::create(this, "SILENT ANALYSIS", report, "Cancel", "Copy Level")->show();
+        FLAlertLayer::create(this, "SILENT ANALYSIS", report, "Leave", "Copy")->show();
     }
 
     void FLAlert_Clicked(FLAlertLayer*, bool btn2) {
@@ -318,13 +311,13 @@ class $modify(SilentLevelInfoLayer, LevelInfoLayer) {
             return;
         }
         log::info("Silent remix created: {} new spikes, {} enlarged hazards", added, scaled);
-        auto scene = EditLevelLayer::scene(copy);
-        if (!scene) {
-            FLAlertLayer::create("Silent Level Generator",
-                fmt::format("The [Silent] copy was saved with {} extra spikes and {} enlarged hazards. "
-                            "Open it from your saved levels.", added, scaled), "OK")->show();
-            return;
-        }
-        CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(0.35f, scene));
+        FLAlertLayer::create(
+            "GOOD LUCK!",
+            fmt::format("Your copy \\"[Silent] {}\\" has been saved.\\n"
+                        "{} extra spikes and {} enlarged hazards.\\n"
+                        "The original level is untouched. Go test your limits!",
+                        m_level->m_levelName, added, scaled),
+            "OK"
+        )->show();
     }
 };
