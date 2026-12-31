@@ -130,26 +130,34 @@ namespace {
             if (o.id == 8) ++spikeCount;
         }
 
-        // No difficulty ceiling: process every original spike, but add a
-        // further spike only when the exact candidate position is clear.
+        // Extreme human-limit buff: create dense forward spike chains.
+        // Each candidate is checked against original objects and already
+        // reserved additions so we never blindly duplicate/stack hazards.
+        struct Reserved { double x; double y; };
+        std::vector<Reserved> reserved;
         std::vector<std::string> additions;
+        auto isClear = [&](double x, double y) {
+            for (auto const& other : objects) {
+                if (!other.valid) continue;
+                if (std::abs(other.x - x) < 25.0 &&
+                    std::abs(other.y - y) < 38.0) return false;
+            }
+            for (auto const& spot : reserved) {
+                if (std::abs(spot.x - x) < 25.0 &&
+                    std::abs(spot.y - y) < 38.0) return false;
+            }
+            return true;
+        };
         for (auto const& o : objects) {
-            if (!o.valid) continue;
-            if (o.id == 8) {
-                double candidateX = o.x + 30.0;
-                bool clear = true;
-                for (auto const& other : objects) {
-                    if (!other.valid || &other == &o) continue;
-                    if (std::abs(other.x - candidateX) < 27.0 &&
-                        std::abs(other.y - o.y) < 42.0) {
-                        clear = false;
-                        break;
-                    }
-                }
-                // Do not create a spike immediately before a nearby spike;
-                // keep spacing readable and avoid stacking hazards.
-                if (clear) {
+            if (!o.valid || o.id != 8) continue;
+            // Two extra spikes per original spike where space permits.
+            // This doubles/triples dense sections without placing objects
+            // inside existing geometry or on top of another generated spike.
+            for (double offset : {30.0, 60.0}) {
+                double candidateX = o.x + offset;
+                if (isClear(candidateX, o.y)) {
                     additions.push_back(cloneAtX(o, candidateX));
+                    reserved.push_back({candidateX, o.y});
                     ++added;
                 }
             }
@@ -160,10 +168,10 @@ namespace {
         for (auto const& object : objects) {
             if (!result.empty()) result += ';';
             if (object.valid && object.id == 8) {
-                result += scaleObject(object, 1.12);
+                result += scaleObject(object, 1.35);
                 ++scaled;
             } else if (object.valid && (object.id == 88 || object.id == 89)) {
-                result += scaleObject(object, 1.08);
+                result += scaleObject(object, 1.22);
                 ++scaled;
             } else {
                 result += object.raw;
@@ -205,11 +213,11 @@ namespace {
         std::transform(lower.begin(), lower.end(), lower.begin(),
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (lower.find("bloodbath") != std::string::npos) {
-            a.profile = "Dense Demon profile: conservative additions to avoid overcrowding.";
+            a.profile = "ELIOPOLIS-INSPIRED EXTREME BUFF: dense spike chains and stronger hazards, with collision-space checks.";
         } else if (a.spikes + a.saws > 700) {
-            a.profile = "Very dense level profile: only clear gaps will receive new hazards.";
+            a.profile = "EXTREME DENSE PROFILE: aggressive multi-spike additions in every verified gap.";
         } else {
-            a.profile = "Balanced profile: new hazards are placed only in verified open gaps.";
+            a.profile = "EXTREME PROFILE: two extra spike positions per original spike where verified clear.";
         }
         return a;
     }
