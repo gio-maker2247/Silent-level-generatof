@@ -220,7 +220,7 @@ namespace {
         auto modified = buffGameplay(decoded, added, scaled);
         if (added == 0 && scaled == 0) return nullptr;
 
-        auto encoded = ZipUtils::compressString(modified, false, 11);
+        auto encoded = ZipUtils::compressString(modified, false, 11, 11);
         if (encoded.empty()) return nullptr;
 
         copy->m_levelDesc = fmt::format(
