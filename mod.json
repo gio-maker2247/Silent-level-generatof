@@ -6,9 +6,9 @@
   },
   "id": "gio-maker2247.silent-level-generator",
   "name": "Silent Level Generator",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "developer": "gio-maker2247",
-  "description": "Creates a visibly harder Silent gameplay remix: enlarges every spike and saw, adds neighbouring spike obstacles, and preserves the original level.",
+  "description": "Analyzes the level before creating a separate, carefully spaced Silent remix. Shows hazard counts, a conservative difficulty profile, and a manual verification/rating note.",
   "repository": "https://github.com/gio-maker2247/Silent-level-generatof",
   "tags": [
     "offline",
